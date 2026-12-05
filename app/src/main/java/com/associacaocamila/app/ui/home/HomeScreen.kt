@@ -56,11 +56,13 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.School
+import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -128,6 +130,7 @@ import com.associacaocamila.app.data.model.Notice
 import com.associacaocamila.app.data.model.User
 import com.associacaocamila.app.data.model.UserRole
 import com.associacaocamila.app.data.model.UserStatus
+import com.associacaocamila.app.ui.admin.ActiveSearchAlertsScreen
 import com.associacaocamila.app.ui.admin.AdminApprovalsScreen
 import com.associacaocamila.app.ui.admin.AdminVolunteersScreen
 import com.associacaocamila.app.ui.admin.AdminWorkshopsScreen
@@ -165,6 +168,7 @@ sealed class NavigationItem(
     data object Frequencia : NavigationItem("frequencia", "Frequência", Icons.Default.Assessment)
     data object Chamada : NavigationItem("chamada", "Chamada", Icons.Default.CheckCircle)
     data object Aprovacoes : NavigationItem("aprovacoes", "Aprovações", Icons.Default.Check)
+    data object BuscaAtiva : NavigationItem("busca_ativa", "Busca Ativa", Icons.Default.NotificationsActive)
     data object Turmas : NavigationItem("turmas", "Turmas", Icons.Default.School)
     data object AgendamentoVan : NavigationItem("agendamento_van", "Agendamento da Van", Icons.Default.DirectionsBus)
     data object Voluntarios : NavigationItem("voluntarios", "Voluntários", Icons.Default.Handshake)
@@ -217,6 +221,7 @@ fun HomeScreen(
                 }
                 UserRole.ADMIN -> {
                     add(NavigationItem.Aprovacoes)
+                    add(NavigationItem.BuscaAtiva)
                     add(NavigationItem.Indicadores)
                     add(NavigationItem.Turmas)
                     add(NavigationItem.AgendamentoVan)
@@ -272,6 +277,8 @@ fun HomeScreen(
             activeWorkshops = 8,
             pendingVolunteers = 4,
             overallAttendanceRate = 88,
+            criticalAlertsCount = 2,
+            warningAlertsCount = 5,
         ),
     )
 
@@ -525,6 +532,11 @@ fun HomeScreen(
                         homeViewModel = homeViewModel,
                         filteredNotices = filteredNotices,
                         onNavigateToIndicators = { selectedRoute = NavigationItem.Indicadores.route },
+                        onNavigateToActiveSearch = { selectedRoute = NavigationItem.BuscaAtiva.route },
+                    )
+                    is NavigationItem.BuscaAtiva -> ActiveSearchAlertsScreen(
+                        currentUser = userState,
+                        onAlertsChanged = { homeViewModel?.loadAdminMetrics() },
                     )
                     is NavigationItem.Indicadores -> SocialIndicatorsScreen(currentUser = userState)
                     is NavigationItem.MinhasOficinas -> StudentWorkshopsScreen(currentUser = userState)
@@ -585,6 +597,7 @@ private fun InicioTabContent(
     homeViewModel: HomeViewModel? = null,
     filteredNotices: List<Notice>? = null,
     onNavigateToIndicators: (() -> Unit)? = null,
+    onNavigateToActiveSearch: (() -> Unit)? = null,
 ) {
     val isInspectionMode = LocalInspectionMode.current
     val actualViewModel = if (isInspectionMode) null else (homeViewModel ?: viewModel())
@@ -625,6 +638,8 @@ private fun InicioTabContent(
             activeWorkshops = 8,
             pendingVolunteers = 4,
             overallAttendanceRate = 88,
+            criticalAlertsCount = 2,
+            warningAlertsCount = 5,
         ),
     )
     val context = LocalContext.current
@@ -733,6 +748,7 @@ private fun InicioTabContent(
                 metrics = uiState.adminMetrics,
                 isLoading = uiState.isLoadingMetrics,
                 onNavigateToIndicators = onNavigateToIndicators,
+                onNavigateToActiveSearch = onNavigateToActiveSearch,
             )
         }
 
@@ -910,7 +926,12 @@ private fun AdminMetricsDashboardSection(
     isLoading: Boolean,
     modifier: Modifier = Modifier,
     onNavigateToIndicators: (() -> Unit)? = null,
+    onNavigateToActiveSearch: (() -> Unit)? = null,
 ) {
+    val hasCriticalAlerts = metrics.criticalAlertsCount > 0
+    val criticalRed = Color(0xFFD32F2F)
+    val criticalSoftBg = Color(0xFFFFEBEE)
+
     Column(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -956,6 +977,136 @@ private fun AdminMetricsDashboardSection(
                     strokeWidth = 2.dp,
                     color = CamilaGreen
                 )
+            }
+        }
+
+        // Cartão de Destaque no Topo: Sinais de Alerta & Busca Ativa
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(
+                containerColor = if (hasCriticalAlerts) criticalSoftBg else Color.White
+            ),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+            border = BorderStroke(
+                width = 1.dp,
+                color = if (hasCriticalAlerts) criticalRed.copy(alpha = 0.35f) else CamilaOrange.copy(alpha = 0.35f)
+            )
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(
+                                if (hasCriticalAlerts) criticalRed.copy(alpha = 0.14f)
+                                else CamilaOrange.copy(alpha = 0.14f)
+                            ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            tint = if (hasCriticalAlerts) criticalRed else CamilaOrange,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Monitoramento de Evasão & Busca Ativa",
+                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = "Sinais automáticos de frequência das oficinas",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = CamilaGray
+                        )
+                    }
+                }
+
+                // Contadores em destaque
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        color = if (hasCriticalAlerts) Color.White.copy(alpha = 0.85f) else criticalSoftBg.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, criticalRed.copy(alpha = 0.25f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = criticalRed,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "${metrics.criticalAlertsCount} Alertas Críticos (30+ dias)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = criticalRed
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = CamilaOrange.copy(alpha = 0.10f),
+                        shape = RoundedCornerShape(10.dp),
+                        border = BorderStroke(1.dp, CamilaOrange.copy(alpha = 0.30f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = CamilaOrange,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "${metrics.warningAlertsCount} Sinais de Atenção (Faltas recorrentes)",
+                                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                                color = CamilaOrange
+                            )
+                        }
+                    }
+                }
+
+                if (onNavigateToActiveSearch != null) {
+                    Button(
+                        onClick = onNavigateToActiveSearch,
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (hasCriticalAlerts) criticalRed else CamilaGreen
+                        ),
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(44.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.NotificationsActive,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text("Abrir Painel de Busca Ativa", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
         }
 

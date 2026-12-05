@@ -295,6 +295,57 @@ object NotificationHelper {
     }
 
     /**
+     * Dispara alerta local crítico de Busca Ativa quando um aluno completa 30 dias sem comparecer
+     * ou atinge pela primeira vez o status CRITICAL.
+     */
+    fun sendActiveSearchCriticalAlert(
+        context: Context,
+        studentName: String,
+        workshopName: String,
+        notificationId: Int = System.currentTimeMillis().toInt(),
+    ) {
+        createNotificationChannels(context)
+        if (!hasNotificationPermission(context)) return
+
+        val intent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+
+        val pendingIntent = PendingIntent.getActivity(
+            context,
+            notificationId,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
+
+        val message = "$studentName completou 30 dias sem comparecer na oficina $workshopName. Recomendada visita domiciliar."
+        val notification = NotificationCompat.Builder(context, CHANNEL_ATTENDANCE_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_alert)
+            .setContentTitle("Alerta de Busca Ativa!")
+            .setContentText(message)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+            .setColor(COLOR_ORANGE)
+            .setAutoCancel(true)
+            .setContentIntent(pendingIntent)
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setDefaults(NotificationCompat.DEFAULT_ALL)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .build()
+
+        try {
+            if (ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED || Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
+            ) {
+                NotificationManagerCompat.from(context).notify(notificationId, notification)
+            }
+        } catch (_: SecurityException) {
+            // Permissão negada pelo usuário
+        }
+    }
+
+    /**
      * Verifica se o app possui permissão para disparar notificações.
      */
     fun hasNotificationPermission(context: Context): Boolean {

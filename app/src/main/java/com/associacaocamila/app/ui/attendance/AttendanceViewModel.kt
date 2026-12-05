@@ -3,6 +3,8 @@ package com.associacaocamila.app.ui.attendance
 import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.associacaocamila.app.data.model.AlertSeverity
+import com.associacaocamila.app.data.model.AttendanceAlertCalculator
 import com.associacaocamila.app.data.model.AttendanceRecord
 import com.associacaocamila.app.data.model.AttendanceStatus
 import com.associacaocamila.app.data.model.EligibleParticipant
@@ -342,9 +344,11 @@ class AttendanceViewModel(
                 statusMap = statusMapToSave
             )
 
+            val previousRecords = _uiState.value.workshopRecords
+
             repository.saveAttendanceRecord(record)
                 .onSuccess {
-                    val updatedRecords = _uiState.value.workshopRecords.filter { it.id != record.id } + record
+                    val updatedRecords = previousRecords.filter { it.id != record.id } + record
                     _uiState.update {
                         it.copy(
                             isSubmitting = false,
@@ -368,14 +372,48 @@ class AttendanceViewModel(
                         }
 
                         val participantMap = _uiState.value.participants.associateBy({ it.id }, { it.name })
+                        val nowMillis = System.currentTimeMillis()
+                        val previousLatestMillis = previousRecords.maxOfOrNull { it.dateMillis } ?: nowMillis
+                        val workshopFirstRecordMillis = updatedRecords.minOfOrNull { it.dateMillis }
 
                         absentIds.forEach { absentId ->
                             val studentName = participantMap[absentId] ?: "Participante"
-                            NotificationHelper.sendAbsenceAlert(
-                                context = context,
+                            val beforeAlert = AttendanceAlertCalculator.calculateAlert(
+                                studentId = absentId,
                                 studentName = studentName,
+                                workshopId = currentWorkshop.id,
                                 workshopName = currentWorkshop.name,
+                                records = previousRecords,
+                                workshopFirstRecordMillis = previousRecords.minOfOrNull { it.dateMillis },
+                                nowMillis = previousLatestMillis,
                             )
+                            val afterAlert = AttendanceAlertCalculator.calculateAlert(
+                                studentId = absentId,
+                                studentName = studentName,
+                                workshopId = currentWorkshop.id,
+                                workshopName = currentWorkshop.name,
+                                records = updatedRecords,
+                                workshopFirstRecordMillis = workshopFirstRecordMillis,
+                                nowMillis = nowMillis,
+                            )
+
+                            if (afterAlert.alertLevel == AlertSeverity.CRITICAL &&
+                                afterAlert.daysSinceLastPresence >= 30 &&
+                                beforeAlert.alertLevel != AlertSeverity.CRITICAL
+                            ) {
+                                NotificationHelper.sendActiveSearchCriticalAlert(
+                                    context = context,
+                                    studentName = studentName,
+                                    workshopName = currentWorkshop.name,
+                                    notificationId = ("critical_${currentWorkshop.id}_$absentId").hashCode(),
+                                )
+                            } else {
+                                NotificationHelper.sendAbsenceAlert(
+                                    context = context,
+                                    studentName = studentName,
+                                    workshopName = currentWorkshop.name,
+                                )
+                            }
                         }
                     }
 

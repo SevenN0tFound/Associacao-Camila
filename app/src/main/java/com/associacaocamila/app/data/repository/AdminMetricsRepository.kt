@@ -1,6 +1,7 @@
 package com.associacaocamila.app.data.repository
 
 import com.associacaocamila.app.data.model.AdminMetrics
+import com.associacaocamila.app.data.model.AlertSeverity
 import com.associacaocamila.app.data.model.AttendanceRecord
 import com.associacaocamila.app.data.model.AttendanceStatus
 import com.associacaocamila.app.data.model.User
@@ -14,6 +15,7 @@ interface AdminMetricsRepository {
 
 class AdminMetricsRepositoryImpl(
     private val firestore: FirebaseFirestore = FirebaseFirestore.getInstance(),
+    private val attendanceRepository: AttendanceRepository = AttendanceRepositoryImpl(firestore),
 ) : AdminMetricsRepository {
 
     override suspend fun getAdminMetrics(): Result<AdminMetrics> = runCatching {
@@ -91,11 +93,18 @@ class AdminMetricsRepositoryImpl(
             0
         }
 
+        val alerts = attendanceRepository.calculateAlertsForAllWorkshops(includeNormal = false)
+            .getOrDefault(emptyList())
+        val criticalAlertsCount = alerts.count { it.alertLevel == AlertSeverity.CRITICAL }
+        val warningAlertsCount = alerts.count { it.alertLevel == AlertSeverity.WARNING }
+
         AdminMetrics(
             totalStudents = totalStudents,
             activeWorkshops = activeWorkshops,
             pendingVolunteers = pendingVolunteers,
             overallAttendanceRate = overallAttendanceRate,
+            criticalAlertsCount = criticalAlertsCount,
+            warningAlertsCount = warningAlertsCount,
         )
     }
 }
