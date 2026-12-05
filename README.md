@@ -44,6 +44,11 @@ O sistema foi concebido para eliminar processos manuais em papel, garantir integ
 - **Mapeamento de Competências:** Coleta de dados com seleção de áreas de atuação (apoio operacional, oficinas, eventos, bazar e alimentação) e turnos disponíveis.
 - **Painel Administrativo:** Acompanhamento de candidatos com triagem de status e contato direto via ligação ou WhatsApp.
 
+### 📊 Gestão Social e CadÚnico Interno (Novo)
+- **Perfil Socioeconômico Unificado:** Registro digital centralizado de atendidos com indicadores demográficos (faixa etária, gênero, raça/cor, escolaridade e situação socioeconômica).
+- **Cruzamento de Programas Sociais:** Integração entre frentes de atendimento (*SCFV*, *Famílias Fortes*, *Cesta Básica*, *Viva Leite*, *Inclusão Digital*) com cálculo automático de beneficiários únicos (evitando duplicidade na distribuição de kits e benefícios) e identificação de famílias sem vínculo em oficinas para busca ativa.
+- **Gestão de Inscrições em Oficinas:** Controle de abertura e encerramento de matrículas (manual ou por data limite) para perfis de Aluno e Responsável, com notificações locais de novas vagas.
+- **Relatórios de Frequência em PDF:** Exportação de documentos timbrados da instituição consolidando presenças, faltas e taxa de assiduidade por turma.
 ---
 
 ## 🛠️ Tecnologias Utilizadas
