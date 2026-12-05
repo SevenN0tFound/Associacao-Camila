@@ -1,12 +1,19 @@
 package com.associacaocamila.app.ui.admin
 
+import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.associacaocamila.app.data.model.BeneficiaryOptions
 import com.associacaocamila.app.data.model.BeneficiaryProfile
+import com.associacaocamila.app.data.model.InstitutionalAttendanceSummary
+import com.associacaocamila.app.data.repository.AttendanceRepository
+import com.associacaocamila.app.data.repository.AttendanceRepositoryImpl
 import com.associacaocamila.app.data.repository.BeneficiaryParticipant
 import com.associacaocamila.app.data.repository.BeneficiaryRepository
 import com.associacaocamila.app.data.repository.BeneficiaryRepositoryImpl
+import com.associacaocamila.app.util.InstitutionalReportData
+import com.associacaocamila.app.util.InstitutionalReportPeriod
+import com.associacaocamila.app.util.PdfGenerator
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -75,6 +82,7 @@ data class ActiveSearchFamily(
 data class SocialIndicatorsUiState(
     val isLoading: Boolean = true,
     val isSaving: Boolean = false,
+    val isExportingPdf: Boolean = false,
     val records: List<BeneficiaryRecord> = emptyList(),
     val filters: SocialFilters = SocialFilters(),
     val searchQuery: String = "",
@@ -164,6 +172,7 @@ data class SocialIndicatorsUiState(
 
 class SocialIndicatorsViewModel(
     private val repository: BeneficiaryRepository = BeneficiaryRepositoryImpl(),
+    private val attendanceRepository: AttendanceRepository = AttendanceRepositoryImpl(),
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(SocialIndicatorsUiState())
@@ -275,6 +284,75 @@ class SocialIndicatorsViewModel(
                         )
                     }
                 }
+        }
+    }
+
+    fun exportInstitutionalPdf(
+        context: Context,
+        period: InstitutionalReportPeriod,
+    ) {
+        val currentState = _uiState.value
+        if (currentState.isExportingPdf) return
+
+        viewModelScope.launch {
+            _uiState.update { it.copy(isExportingPdf = true, errorMessage = null) }
+
+            val (startMillis, endMillis) = PdfGenerator.calculatePeriodRange(period)
+            val attendanceSummary = attendanceRepository
+                .getInstitutionalAttendanceSummary(startMillis, endMillis)
+                .getOrElse {
+                    InstitutionalAttendanceSummary()
+                }
+
+            // Garante contagem única por ID individual no relatório gerencial (Bloco 1)
+            val uniqueRecords = currentState.records.distinctBy { it.id }
+            val withProfileCount = uniqueRecords.count { it.hasProfile }
+
+            val programDistribution = BeneficiaryOptions.PROGRAMS.map { program ->
+                program to uniqueRecords.count { program in it.programs }
+            }
+
+            val ageOrder = BeneficiaryOptions.AGE_BRACKETS + BeneficiaryOptions.NOT_INFORMED_AGE
+            val ageDistribution = ageOrder
+                .map { bracket -> bracket to uniqueRecords.count { it.ageBracket == bracket } }
+                .filter { it.second > 0 }
+                .ifEmpty { ageOrder.map { it to 0 } }
+
+            val genderDistribution = BeneficiaryOptions.GENDERS
+                .map { gender -> gender to uniqueRecords.count { it.genderLabel == gender } }
+                .filter { it.second > 0 }
+                .ifEmpty { BeneficiaryOptions.GENDERS.map { it to 0 } }
+
+            val reportData = InstitutionalReportData(
+                period = period,
+                startMillis = startMillis,
+                endMillis = endMillis,
+                totalUniqueBeneficiaries = uniqueRecords.size,
+                withProfileCount = withProfileCount,
+                programDistribution = programDistribution,
+                ageDistribution = ageDistribution,
+                genderDistribution = genderDistribution,
+                attendanceSummary = attendanceSummary,
+            )
+
+            runCatching {
+                PdfGenerator.generateInstitutionalReportPdf(context, reportData)
+            }.onSuccess { file ->
+                _uiState.update {
+                    it.copy(
+                        isExportingPdf = false,
+                        userMessage = "Relatório Gerencial (${period.label}) gerado com sucesso!",
+                    )
+                }
+                PdfGenerator.sharePdf(context, file)
+            }.onFailure { error ->
+                _uiState.update {
+                    it.copy(
+                        isExportingPdf = false,
+                        errorMessage = "Erro ao gerar relatório PDF: ${error.localizedMessage}",
+                    )
+                }
+            }
         }
     }
 

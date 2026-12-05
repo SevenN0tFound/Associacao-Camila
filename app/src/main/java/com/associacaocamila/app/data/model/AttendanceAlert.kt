@@ -50,6 +50,20 @@ data class ActiveSearchLog(
 )
 
 /**
+ * Resumo consolidado de assiduidade e busca ativa para o Relatório Gerencial Institucional (PDF).
+ */
+data class InstitutionalAttendanceSummary(
+    val averageAttendanceRate: Float = 0f,
+    val totalSessionsInPeriod: Int = 0,
+    val totalPresencesInPeriod: Int = 0,
+    val totalAbsencesInPeriod: Int = 0,
+    val warningAlertsCount: Int = 0,
+    val criticalAlertsCount: Int = 0,
+    val activeSearchLogsInPeriodCount: Int = 0,
+    val totalActiveSearchLogsCount: Int = 0,
+)
+
+/**
  * Motor puro de cálculo e classificação automática de frequência.
  */
 object AttendanceAlertCalculator {

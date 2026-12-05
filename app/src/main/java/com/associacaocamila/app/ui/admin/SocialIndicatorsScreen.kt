@@ -27,9 +27,13 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.FilterList
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PictureAsPdf
 import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -42,6 +46,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.RadioButtonDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -52,12 +58,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,6 +80,11 @@ import com.associacaocamila.app.ui.theme.CamilaGray
 import com.associacaocamila.app.ui.theme.CamilaGreen
 import com.associacaocamila.app.ui.theme.CamilaGreenDark
 import com.associacaocamila.app.ui.theme.CamilaOrange
+import com.associacaocamila.app.util.InstitutionalReportPeriod
+import com.associacaocamila.app.util.PdfGenerator
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private const val MAX_ACTIVE_SEARCH_FAMILIES = 20
 
@@ -91,6 +106,8 @@ fun SocialIndicatorsScreen(
 
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
+    val context = LocalContext.current
+    var showExportDialog by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(state.userMessage) {
         state.userMessage?.let {
@@ -114,10 +131,76 @@ fun SocialIndicatorsScreen(
         )
     }
 
+    if (showExportDialog) {
+        InstitutionalReportPeriodDialog(
+            isExporting = state.isExportingPdf,
+            onDismiss = { showExportDialog = false },
+            onConfirm = { selectedPeriod ->
+                showExportDialog = false
+                viewModel.exportInstitutionalPdf(context, selectedPeriod)
+            },
+        )
+    }
+
     Scaffold(
         modifier = modifier.fillMaxSize(),
         containerColor = BackgroundLight,
         snackbarHost = { SnackbarHost(snackbarHostState) },
+        bottomBar = {
+            if (!state.isLoading) {
+                Surface(
+                    color = Color.White,
+                    shadowElevation = 6.dp,
+                    border = BorderStroke(1.dp, CamilaGray.copy(alpha = 0.14f)),
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 10.dp),
+                    ) {
+                        Button(
+                            onClick = { showExportDialog = true },
+                            enabled = !state.isExportingPdf,
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = CamilaGreen,
+                                disabledContainerColor = CamilaGreen.copy(alpha = 0.55f),
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp),
+                        ) {
+                            if (state.isExportingPdf) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(18.dp),
+                                    color = Color.White,
+                                    strokeWidth = 2.dp,
+                                )
+                                Spacer(modifier = Modifier.width(10.dp))
+                                Text(
+                                    text = "Gerando Relatório PDF...",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = Icons.Default.PictureAsPdf,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                                Spacer(modifier = Modifier.width(8.dp))
+                                Text(
+                                    text = "Gerar Relatório Institucional (PDF)",
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
     ) { innerPadding ->
         if (state.isLoading) {
             Box(
@@ -777,3 +860,112 @@ private fun BeneficiaryRow(record: BeneficiaryRecord, onClick: () -> Unit) {
 }
 
 // endregion
+
+@Composable
+private fun InstitutionalReportPeriodDialog(
+    isExporting: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: (InstitutionalReportPeriod) -> Unit,
+) {
+    var selectedPeriod by rememberSaveable { mutableStateOf(InstitutionalReportPeriod.MONTHLY) }
+    val dateFormat = remember { SimpleDateFormat("dd/MM/yyyy", Locale.forLanguageTag("pt-BR")) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isExporting) onDismiss() },
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(CircleShape)
+                    .background(CamilaGreen.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PictureAsPdf,
+                    contentDescription = null,
+                    tint = CamilaGreen,
+                    modifier = Modifier.size(26.dp),
+                )
+            }
+        },
+        title = {
+            Text(
+                text = "Relatório Gerencial (PDF)",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = CamilaGreenDark,
+            )
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Selecione o período de prestação de contas para consolidar o CadÚnico, a assiduidade e os registros de Busca Ativa:",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = CamilaGray,
+                )
+
+                InstitutionalReportPeriod.entries.forEach { period ->
+                    val (startMillis, endMillis) = remember(period) {
+                        PdfGenerator.calculatePeriodRange(period)
+                    }
+                    val rangeLabel = "${dateFormat.format(Date(startMillis))} a ${dateFormat.format(Date(endMillis))}"
+                    val isSelected = selectedPeriod == period
+
+                    Surface(
+                        onClick = { selectedPeriod = period },
+                        shape = RoundedCornerShape(12.dp),
+                        color = if (isSelected) CamilaGreen.copy(alpha = 0.1f) else Color.White,
+                        border = BorderStroke(
+                            width = if (isSelected) 1.5.dp else 1.dp,
+                            color = if (isSelected) CamilaGreen else CamilaGray.copy(alpha = 0.25f),
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            RadioButton(
+                                selected = isSelected,
+                                onClick = { selectedPeriod = period },
+                                colors = RadioButtonDefaults.colors(selectedColor = CamilaGreen),
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = period.label,
+                                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = if (isSelected) CamilaGreenDark else MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "${period.description} ($rangeLabel)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = CamilaGray,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isExporting,
+            ) {
+                Text("Cancelar", color = CamilaGray, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(selectedPeriod) },
+                enabled = !isExporting,
+                colors = ButtonDefaults.buttonColors(containerColor = CamilaGreen),
+                shape = RoundedCornerShape(10.dp),
+            ) {
+                Text("Exportar PDF", color = Color.White, fontWeight = FontWeight.Bold)
+            }
+        },
+        shape = RoundedCornerShape(20.dp),
+    )
+}
+

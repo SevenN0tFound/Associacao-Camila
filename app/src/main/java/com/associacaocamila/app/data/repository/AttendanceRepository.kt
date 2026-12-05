@@ -8,6 +8,7 @@ import com.associacaocamila.app.data.model.AttendanceAlertCalculator
 import com.associacaocamila.app.data.model.AttendanceRecord
 import com.associacaocamila.app.data.model.AttendanceStatus
 import com.associacaocamila.app.data.model.EligibleParticipant
+import com.associacaocamila.app.data.model.InstitutionalAttendanceSummary
 import com.associacaocamila.app.data.model.User
 import com.associacaocamila.app.data.model.UserRole
 import com.associacaocamila.app.data.model.UserStatus
@@ -31,6 +32,10 @@ interface AttendanceRepository {
     suspend fun calculateAlertsForAllWorkshops(includeNormal: Boolean = false): Result<List<AttendanceAlert>>
     suspend fun saveActiveSearchLog(log: ActiveSearchLog): Result<Unit>
     suspend fun getActiveSearchLogs(): Result<List<ActiveSearchLog>>
+    suspend fun getInstitutionalAttendanceSummary(
+        startMillis: Long,
+        endMillis: Long,
+    ): Result<InstitutionalAttendanceSummary>
 }
 
 class AttendanceRepositoryImpl(
@@ -431,6 +436,59 @@ class AttendanceRepositoryImpl(
                 }
                 .sortedByDescending { it.timestamp }
         }
+
+    override suspend fun getInstitutionalAttendanceSummary(
+        startMillis: Long,
+        endMillis: Long,
+    ): Result<InstitutionalAttendanceSummary> = runCatching {
+        val primaryDocs = attendancesCollection.get().await().documents
+        val altDocs = runCatching {
+            firestore.collection("attendance").get().await().documents
+        }.getOrDefault(emptyList())
+
+        val periodRecords = (primaryDocs + altDocs)
+            .distinctBy { it.id }
+            .mapNotNull { parseAttendanceDocument(it) }
+            .filter { it.dateMillis in startMillis..endMillis }
+
+        var presencesCount = 0
+        var absencesCount = 0
+        periodRecords.forEach { record ->
+            val participantIds = (record.statusMap.keys + record.attendanceMap.keys).distinct()
+            participantIds.forEach { pId ->
+                when (record.getParticipantStatus(pId)) {
+                    AttendanceStatus.PRESENTE -> presencesCount++
+                    AttendanceStatus.FALTA -> absencesCount++
+                    AttendanceStatus.JUSTIFICADO -> Unit
+                }
+            }
+        }
+
+        val totalEvaluated = presencesCount + absencesCount
+        val averageAttendanceRate = if (totalEvaluated > 0) {
+            ((presencesCount.toFloat() / totalEvaluated) * 100f).coerceIn(0f, 100f)
+        } else {
+            0f
+        }
+
+        val activeAlerts = calculateAlertsForAllWorkshops(includeNormal = false).getOrDefault(emptyList())
+        val warningAlertsCount = activeAlerts.count { it.alertLevel == AlertSeverity.WARNING }
+        val criticalAlertsCount = activeAlerts.count { it.alertLevel == AlertSeverity.CRITICAL }
+
+        val logs = getActiveSearchLogs().getOrDefault(emptyList())
+        val logsInPeriodCount = logs.count { it.timestamp in startMillis..endMillis }
+
+        InstitutionalAttendanceSummary(
+            averageAttendanceRate = averageAttendanceRate,
+            totalSessionsInPeriod = periodRecords.size,
+            totalPresencesInPeriod = presencesCount,
+            totalAbsencesInPeriod = absencesCount,
+            warningAlertsCount = warningAlertsCount,
+            criticalAlertsCount = criticalAlertsCount,
+            activeSearchLogsInPeriodCount = logsInPeriodCount,
+            totalActiveSearchLogsCount = logs.size,
+        )
+    }
 
     private fun parseAttendanceDocument(doc: DocumentSnapshot): AttendanceRecord? {
         try {
