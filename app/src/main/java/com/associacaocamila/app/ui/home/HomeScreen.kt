@@ -59,6 +59,7 @@ import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.PieChart
 import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Badge
@@ -130,6 +131,7 @@ import com.associacaocamila.app.data.model.UserStatus
 import com.associacaocamila.app.ui.admin.AdminApprovalsScreen
 import com.associacaocamila.app.ui.admin.AdminVolunteersScreen
 import com.associacaocamila.app.ui.admin.AdminWorkshopsScreen
+import com.associacaocamila.app.ui.admin.SocialIndicatorsScreen
 import com.associacaocamila.app.ui.attendance.AttendanceScreen
 import com.associacaocamila.app.ui.components.ProfileAvatar
 import com.associacaocamila.app.ui.help.HelpContactScreen
@@ -166,6 +168,7 @@ sealed class NavigationItem(
     data object Turmas : NavigationItem("turmas", "Turmas", Icons.Default.School)
     data object AgendamentoVan : NavigationItem("agendamento_van", "Agendamento da Van", Icons.Default.DirectionsBus)
     data object Voluntarios : NavigationItem("voluntarios", "Voluntários", Icons.Default.Handshake)
+    data object Indicadores : NavigationItem("indicadores", "Indicadores & CadÚnico", Icons.Default.PieChart)
     data object Perfil : NavigationItem("perfil", "Perfil", Icons.Default.Person)
     data object ComoApoiar : NavigationItem("como_apoiar", "Como Apoiar", Icons.Default.Favorite)
     data object Ajuda : NavigationItem("ajuda", "Ajuda & Contato", Icons.AutoMirrored.Filled.HelpOutline)
@@ -214,6 +217,7 @@ fun HomeScreen(
                 }
                 UserRole.ADMIN -> {
                     add(NavigationItem.Aprovacoes)
+                    add(NavigationItem.Indicadores)
                     add(NavigationItem.Turmas)
                     add(NavigationItem.AgendamentoVan)
                     add(NavigationItem.Voluntarios)
@@ -520,7 +524,9 @@ fun HomeScreen(
                         snackbarHostState = snackbarHostState,
                         homeViewModel = homeViewModel,
                         filteredNotices = filteredNotices,
+                        onNavigateToIndicators = { selectedRoute = NavigationItem.Indicadores.route },
                     )
+                    is NavigationItem.Indicadores -> SocialIndicatorsScreen(currentUser = userState)
                     is NavigationItem.MinhasOficinas -> StudentWorkshopsScreen(currentUser = userState)
                     is NavigationItem.Frequencia -> StudentAttendanceScreen(currentUser = userState)
                     is NavigationItem.Chamada -> AttendanceScreen(
@@ -578,6 +584,7 @@ private fun InicioTabContent(
     snackbarHostState: SnackbarHostState? = null,
     homeViewModel: HomeViewModel? = null,
     filteredNotices: List<Notice>? = null,
+    onNavigateToIndicators: (() -> Unit)? = null,
 ) {
     val isInspectionMode = LocalInspectionMode.current
     val actualViewModel = if (isInspectionMode) null else (homeViewModel ?: viewModel())
@@ -725,6 +732,7 @@ private fun InicioTabContent(
             AdminMetricsDashboardSection(
                 metrics = uiState.adminMetrics,
                 isLoading = uiState.isLoadingMetrics,
+                onNavigateToIndicators = onNavigateToIndicators,
             )
         }
 
@@ -901,6 +909,7 @@ private fun AdminMetricsDashboardSection(
     metrics: AdminMetrics,
     isLoading: Boolean,
     modifier: Modifier = Modifier,
+    onNavigateToIndicators: (() -> Unit)? = null,
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
@@ -997,6 +1006,26 @@ private fun AdminMetricsDashboardSection(
                 badgeText = "Assiduidade",
                 modifier = Modifier.weight(1f)
             )
+        }
+
+        // Atalho: Indicadores Sociais & CadÚnico interno
+        if (onNavigateToIndicators != null) {
+            Button(
+                onClick = onNavigateToIndicators,
+                colors = ButtonDefaults.buttonColors(containerColor = CamilaOrange),
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(48.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.PieChart,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(8.dp))
+                Text("Indicadores & CadÚnico", fontWeight = FontWeight.Bold)
+            }
         }
     }
 }
