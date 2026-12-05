@@ -8,6 +8,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -55,6 +56,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -65,6 +68,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -89,6 +93,7 @@ import com.associacaocamila.app.ui.theme.CamilaGray
 import com.associacaocamila.app.ui.theme.CamilaGreen
 import com.associacaocamila.app.ui.theme.CamilaGreenDark
 import com.associacaocamila.app.ui.theme.CamilaOrange
+import kotlinx.coroutines.launch
 
 private enum class AuthTab(val title: String) {
     LOGIN("Entrar"),
@@ -104,6 +109,7 @@ fun LoginScreen(
     onNavigateToSupportUs: () -> Unit = {},
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    val passwordResetState by viewModel.passwordResetState.collectAsState()
 
     LaunchedEffect(uiState) {
         if (uiState is AuthUiState.Success) {
@@ -113,10 +119,13 @@ fun LoginScreen(
 
     LoginContent(
         uiState = uiState,
+        passwordResetState = passwordResetState,
         modifier = modifier,
         onLogin = { email, password -> viewModel.login(email, password) },
         onRegister = { name, email, password, role -> viewModel.register(name, email, password, role) },
         onResetState = { viewModel.resetState() },
+        onSendPasswordReset = { email -> viewModel.sendPasswordResetEmail(email) },
+        onResetPasswordResetState = { viewModel.resetPasswordResetState() },
         onNavigateToVolunteer = onNavigateToVolunteer,
         onNavigateToSupportUs = onNavigateToSupportUs,
     )
@@ -126,18 +135,37 @@ fun LoginScreen(
 fun LoginContent(
     uiState: AuthUiState,
     modifier: Modifier = Modifier,
+    passwordResetState: PasswordResetState = PasswordResetState.Idle,
     onLogin: (String, String) -> Unit,
     onRegister: (String, String, String, UserRole) -> Unit,
     onResetState: () -> Unit,
+    onSendPasswordReset: (String) -> Unit = {},
+    onResetPasswordResetState: () -> Unit = {},
     onNavigateToVolunteer: () -> Unit = {},
     onNavigateToSupportUs: () -> Unit = {},
 ) {
     var selectedTab by rememberSaveable { mutableIntStateOf(AuthTab.LOGIN.ordinal) }
+    var showForgotPasswordDialog by rememberSaveable { mutableStateOf(false) }
+    var resetEmailPrefill by rememberSaveable { mutableStateOf("") }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(passwordResetState) {
+        if (passwordResetState is PasswordResetState.Success) {
+            val successMessage = passwordResetState.message
+            showForgotPasswordDialog = false
+            onResetPasswordResetState()
+            scope.launch {
+                snackbarHostState.showSnackbar(successMessage)
+            }
+        }
+    }
 
     Scaffold(
         modifier = modifier
             .fillMaxSize()
-            .imePadding()
+            .imePadding(),
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
     ) { innerPadding ->
         Column(
             modifier = Modifier
@@ -180,6 +208,11 @@ fun LoginContent(
                     AuthTab.LOGIN.ordinal -> LoginForm(
                         isLoading = isLoading,
                         onLogin = onLogin,
+                        onForgotPasswordClick = { typedEmail ->
+                            resetEmailPrefill = typedEmail.trim()
+                            onResetPasswordResetState()
+                            showForgotPasswordDialog = true
+                        },
                         onNavigateToRegister = {
                             selectedTab = AuthTab.REGISTER.ordinal
                             onResetState()
@@ -261,6 +294,21 @@ fun LoginContent(
             }
         )
     }
+
+    if (showForgotPasswordDialog) {
+        ForgotPasswordDialog(
+            initialEmail = resetEmailPrefill,
+            passwordResetState = passwordResetState,
+            onDismiss = {
+                if (passwordResetState !is PasswordResetState.Loading) {
+                    showForgotPasswordDialog = false
+                    onResetPasswordResetState()
+                }
+            },
+            onClearError = onResetPasswordResetState,
+            onConfirm = onSendPasswordReset,
+        )
+    }
 }
 
 @Composable
@@ -333,6 +381,7 @@ private fun TabSection(
 private fun LoginForm(
     isLoading: Boolean,
     onLogin: (String, String) -> Unit,
+    onForgotPasswordClick: (String) -> Unit,
     onNavigateToRegister: () -> Unit
 ) {
     var email by rememberSaveable { mutableStateOf("") }
@@ -418,8 +467,27 @@ private fun LoginForm(
             shape = RoundedCornerShape(12.dp)
         )
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 2.dp),
+            horizontalArrangement = Arrangement.End
+        ) {
+            TextButton(
+                onClick = { onForgotPasswordClick(email) },
+                enabled = !isLoading,
+                contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    text = "Esqueci minha senha",
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
+                    color = CamilaGreen
+                )
+            }
+        }
+
         if (localError != null) {
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(4.dp))
             Text(
                 text = localError.orEmpty(),
                 color = MaterialTheme.colorScheme.error,
@@ -428,7 +496,7 @@ private fun LoginForm(
             )
         }
 
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(18.dp))
 
         Button(
             onClick = {
@@ -766,6 +834,145 @@ private fun ErrorMessageCard(
             }
         }
     }
+}
+
+@Composable
+private fun ForgotPasswordDialog(
+    initialEmail: String,
+    passwordResetState: PasswordResetState,
+    onDismiss: () -> Unit,
+    onClearError: () -> Unit,
+    onConfirm: (String) -> Unit,
+) {
+    var resetEmail by rememberSaveable(initialEmail) { mutableStateOf(initialEmail) }
+    val isLoading = passwordResetState is PasswordResetState.Loading
+    val errorMessage = (passwordResetState as? PasswordResetState.Error)?.message
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Box(
+                modifier = Modifier
+                    .size(56.dp)
+                    .background(
+                        color = CamilaGreen.copy(alpha = 0.12f),
+                        shape = CircleShape
+                    ),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Email,
+                    contentDescription = null,
+                    tint = CamilaGreen,
+                    modifier = Modifier.size(28.dp)
+                )
+            }
+        },
+        title = {
+            Text(
+                text = "Recuperar Senha",
+                style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold),
+                color = CamilaGreenDark,
+                textAlign = TextAlign.Center
+            )
+        },
+        text = {
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Digite o e-mail cadastrado na Associação Camila. Enviaremos um link para você criar uma nova senha.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    lineHeight = 20.sp
+                )
+
+                OutlinedTextField(
+                    value = resetEmail,
+                    onValueChange = {
+                        resetEmail = it
+                        if (errorMessage != null) {
+                            onClearError()
+                        }
+                    },
+                    enabled = !isLoading,
+                    label = { Text("E-mail") },
+                    placeholder = { Text("seuemail@exemplo.com") },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = Icons.Default.Email,
+                            contentDescription = null,
+                            tint = CamilaGreen
+                        )
+                    },
+                    singleLine = true,
+                    isError = errorMessage != null,
+                    keyboardOptions = KeyboardOptions(
+                        keyboardType = KeyboardType.Email,
+                        imeAction = ImeAction.Done
+                    ),
+                    keyboardActions = KeyboardActions(
+                        onDone = {
+                            if (!isLoading) {
+                                onConfirm(resetEmail)
+                            }
+                        }
+                    ),
+                    colors = outlinedFieldColors(),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                        lineHeight = 18.sp
+                    )
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                enabled = !isLoading
+            ) {
+                Text(
+                    text = "Cancelar",
+                    color = CamilaGray,
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = { onConfirm(resetEmail) },
+                enabled = !isLoading,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = CamilaGreen,
+                    disabledContainerColor = CamilaGreen.copy(alpha = 0.5f)
+                ),
+                shape = RoundedCornerShape(10.dp)
+            ) {
+                if (isLoading) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(18.dp),
+                        color = Color.White,
+                        strokeWidth = 2.dp
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                }
+                Text(
+                    text = "Enviar Link",
+                    color = Color.White,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+        },
+        shape = RoundedCornerShape(20.dp)
+    )
 }
 
 @Composable

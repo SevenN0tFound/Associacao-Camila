@@ -20,5 +20,8 @@ interface AuthRepository {
     /** Emite o usuário logado (ou null) sempre que o estado de autenticação ou o perfil mudar. */
     fun getCurrentUser(): Flow<User?>
 
+    /** Envia um e-mail de redefinição de senha via FirebaseAuth. */
+    suspend fun sendPasswordResetEmail(email: String): Result<Unit>
+
     fun signOut()
 }

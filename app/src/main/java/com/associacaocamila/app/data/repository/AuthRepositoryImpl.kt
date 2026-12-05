@@ -66,6 +66,10 @@ class AuthRepositoryImpl(
         if (uid == null) flowOf(null) else userDocumentFlow(uid)
     }
 
+    override suspend fun sendPasswordResetEmail(email: String): Result<Unit> = runCatching {
+        auth.sendPasswordResetEmail(email.trim()).await()
+    }
+
     override fun signOut() = auth.signOut()
 
     /** Emite o UID atual (ou null) a cada mudança de estado de autenticação. */
